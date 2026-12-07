@@ -1,0 +1,48 @@
+name: CGV IMAX 예매 오픈 알림
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # 5분마다 (GitHub 사정에 따라 몇 분씩 밀릴 수 있음)
+  workflow_dispatch:         # Actions 탭에서 수동 실행
+
+permissions:
+  contents: write            # state.json을 저장(커밋)하기 위해 필요
+
+concurrency:
+  group: cgv-imax-alert
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: CGV 확인
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SITE_NO: "0013"              # CGV 용산아이파크몰
+          MOVIE_KEYWORD: "듄: 파트 3"
+          SCREEN_KEYWORD: "IMAX"
+        run: python cgv_imax_alert.py
+
+      - name: 상태 저장
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -f state.json ] || exit 0
+          git add state.json
+          if ! git diff --cached --quiet; then
+            git commit -m "상태 업데이트 [skip ci]"
+            git pull --rebase --autostash || true
+            git push
+          fi
